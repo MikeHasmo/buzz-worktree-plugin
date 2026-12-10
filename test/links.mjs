@@ -25,13 +25,15 @@ const links = parseLinks([
   `L\t/x/projects/-Users-me--buzz/11111111-1111-1111-1111-111111111111.jsonl\t${wt}\t40`,
   `L\t/x/codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-33333333-3333-3333-3333-333333333333.jsonl\t${wt}\t1`,
   `L\t/x/state/local.cursor-acp%2Fcursor-acp.transcript.v1%3A${pk("d")}%3A${other}%2F${pk("f")}\t${wt}\t9`,
+  `L\t/x/state/local.antigravity-acp%2Fantigravity-acp.transcript.v1%3A${pk("e")}%3A${chat}\t${wt}\t12`,
   `L\t/x/projects/-Users-me--buzz/unknown.jsonl\t${wt}\t99`,
   "T\t1796000000\t/x/projects/-Users-me--buzz/11111111-1111-1111-1111-111111111111.jsonl",
 ].join("\n"), sessions);
 const list = links[wt] || [];
 check("the chat that did the most work comes first", list[0]?.channel === chat && list[0]?.kind === "claude" && list[0]?.actions === 40);
+check("Antigravity ACP transcript names its chat and harness", list.some((c) => c.kind === "antigravity" && c.channel === chat && c.agent === pk("e")));
 check("Cursor transcript names its chat", list.some((c) => c.kind === "cursor" && c.channel === other));
 check("a chat that only touched it once drops out", !list.some((c) => c.kind === "codex"));
-check("a transcript Buzz doesn't own is ignored", list.length === 2);
+check("a transcript Buzz doesn't own is ignored", list.length === 3);
 check("last activity comes from the transcript time", list[0]?.at === 1796000000);
 process.exitCode = failed ? 1 : 0;

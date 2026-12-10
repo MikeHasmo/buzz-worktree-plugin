@@ -234,7 +234,7 @@ links)
   cat > "$t"
   for x in "$@"; do
     x=$(expand "$x")
-    [ -e "$x" ] && find "$x" -type f \( -name '*.jsonl' -o -name 'local.cursor-acp%2Fcursor-acp.transcript.v1*' \) -print0 2>/dev/null
+    [ -e "$x" ] && find "$x" -type f \( -name '*.jsonl' -o -name '*.transcript.v*' \) -print0 2>/dev/null
   done | xargs -0 /usr/bin/perl -e '
     my ($pf, $of, $mode) = splice(@ARGV, 0, 3);
     open(P, "<", $pf) or exit 3; my %w; while (<P>) { chomp; $w{$_} = 1 if length } close P;
@@ -243,12 +243,12 @@ links)
     for my $f (@ARGV) {
       my $size = -s $f; next unless defined $size; $seen{$f} = $size;
       my $from = $off{$f} // 0; $from = 0 if $from > $size; next if $from == $size;
-      my $cursor = index($f, "cursor-acp.transcript") >= 0;
-      local $/ = $cursor ? "{\"type\":\"" : "\n";
+      my $acp = index($f, ".transcript.v") >= 0;
+      local $/ = $acp ? "\"type\":\"" : "\n";
       open(F, "<", $f) or next; seek(F, $from, 0) if $from; my %hit;
       while (<F>) {
         next if index($_, $home) < 0;
-        if ($cursor) { next if /^(?:system|prompt)"/ }
+        if ($acp) { next if /^(?:system|prompt)"/ }
         else { next unless index($_, "\"role\":\"assistant\"") >= 0 || /"payload":\{"type":"(?:custom_tool_call|function_call|local_shell_call)",/ }
         my %line;
         while (m{\Q$home\E(/[A-Za-z0-9._~@+=/-]*)}g) {
@@ -262,7 +262,7 @@ links)
       if (%hit) { my $m = (stat $f)[9]; print "L\t$f\t$_\t$hit{$_}\n" for sort keys %hit; print "T\t$m\t$f\n"; }
     }
     if (open(O, ">", "$of.tmp")) { print O "$seen{$_}\t$_\n" for keys %seen; close O; rename("$of.tmp", $of); }
-  ' "$t" "$cache/transcript-offsets.tsv" "$mode"
+  ' "$t" "$cache/transcript-offsets-v2.tsv" "$mode"
   rm -f "$t"
   ;;
 open-app)

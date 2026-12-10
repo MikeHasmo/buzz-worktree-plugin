@@ -40,7 +40,7 @@ const TERMINALS = [
   { id: "kitty", name: "Kitty", match: /^(kitty|Kitty)$/ },
   { id: "alacritty", name: "Alacritty", match: /^(Alacritty|alacritty)$/ },
 ];
-const HARNESS = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", "claude-acp": "Claude" };
+const HARNESS = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", "claude-acp": "Claude" };
 
 // ---------- pure helpers (also used by the tests) ----------
 
@@ -230,8 +230,10 @@ function chatOf(file, { claude, codex }) {
     return null;
   }
   const name = decodeURIComponent(base);
-  const m = /^local\.cursor-acp\/cursor-acp\.transcript\.v1:([0-9a-f]{64}):([0-9a-f-]{36})/.exec(name);
-  return m ? { agent: m[1], channel: m[2], kind: "cursor" } : null;
+  const m = /^([^:]+)\.transcript\.v\d+:([0-9a-f]{64}):([0-9a-f-]{36})(?:\/|$)/.exec(name);
+  if (!m) return null;
+  const kind = m[1].split("/").pop().replace(/-acp$/, "");
+  return { agent: m[2], channel: m[3], kind };
 }
 
 /** What a worktree is, from facts only. `now` is in seconds. */
@@ -447,14 +449,16 @@ export function apply(ctx) {
   // read in full once; after that only the text added since.
   const queueLinks = (force = false) => {
     const now = nowSec();
-    if (!force && saved.linksAt && now - saved.linksAt < 300) return;
+    const needsUpgrade = saved.linksVersion !== 2;
+    const hasUnlinked = allWts().some((w) => !w.missing && !saved.links[w.path]?.length);
+    if (!force && !needsUpgrade && saved.linksAt && now - saved.linksAt < (hasUnlinked ? 30 : 300)) return;
     enqueue(async () => {
       const ses = await run(["sessions", AGENT_STATE], { timeout: 30000 });
       state.sessions = parseSessions(ses.out);
       const paths = allWts().filter((w) => !w.missing).map((w) => w.path);
       const home = /^(\/Users\/[^/]+|\/home\/[^/]+)/.exec(paths[0] || "")?.[1];
       if (!paths.length || !home) return;
-      const since = saved.linksAt && !force ? 1 : 0;
+      const since = saved.linksAt && !force && !needsUpgrade ? 1 : 0;
       const dirs = [`~/.claude/projects/${slug(`${home}/.buzz`)}`, CODEX_SESSIONS, AGENT_STATE];
       const res = await run(["links", String(since), ...dirs], { timeout: 900000, input: `${paths.join("\n")}\n` });
       if (res.code !== 0 && !res.out) return;
@@ -470,6 +474,7 @@ export function apply(ctx) {
       }
       saved.links = merged;
       saved.linksAt = now;
+      saved.linksVersion = 2;
       save();
     });
   };
@@ -609,7 +614,8 @@ export function apply(ctx) {
   };
   const describe = (chat) => {
     const agent = agentOf(chat.agent);
-    return { ...chat, agentInfo: agent, name: chatName(chat.channel) || (agent ? `Chat with ${agent.name}` : "Agent chat"), work: workOf(chat), harness: HARNESS[chat.kind] || "" };
+    const harness = HARNESS[chat.kind] || (chat.kind ? chat.kind[0].toUpperCase() + chat.kind.slice(1) : "");
+    return { ...chat, agentInfo: agent, name: chatName(chat.channel) || (agent ? `Chat with ${agent.name}` : "Agent chat"), work: workOf(chat), harness };
   };
   const chatTarget = (chat) => {
     const agent = agentOf(chat.agent);

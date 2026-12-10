@@ -34,8 +34,8 @@ const helper = readFileSync(join(here, "src", "helper.sh"), "utf8")
 const parts = [];
 let part = "";
 for (const line of helper.split(/(?<=\n)/)) {
-  if (Buffer.byteLength(part + line) > 1000) { parts.push(part); part = ""; }
-  if (Buffer.byteLength(line) > 1000) throw new Error(`Helper line too long: ${line.slice(0, 60)}`);
+  if (Buffer.byteLength(part + line) > 1024) { parts.push(part); part = ""; }
+  if (Buffer.byteLength(line) > 1024) throw new Error(`Helper line too long: ${line.slice(0, 60)}`);
   part += line;
 }
 if (part) parts.push(part);
@@ -60,7 +60,7 @@ writeFileSync(
       name: "Worktrees",
       apiVersion: 1,
       description,
-      updates: { defaultEnabled: true },
+      updates: { defaultEnabled: false },
       discovery: {
         category: "developer-tools-and-integrations",
         tags: ["code", "git", "worktrees", "productivity"],

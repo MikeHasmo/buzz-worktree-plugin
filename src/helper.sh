@@ -149,7 +149,7 @@ status)
   for a in "$@"; do
     p=${a#d:}
     n='' u='' m=''
-    if o=$(git --no-optional-locks -C "$p" status --porcelain=v1 --untracked-files=normal 2>/dev/null); then
+    if o=$(git -c core.fsmonitor=false --no-optional-locks -C "$p" status --porcelain=v1 --untracked-files=normal 2>/dev/null); then
       if [ -n "$o" ]; then
         n=$(printf '%s\n' "$o" | wc -l | tr -d ' ')
         if [ "$OS" = Darwin ]; then
@@ -174,21 +174,34 @@ build)
   # Ignored build and dependency folders inside a worktree, with their KB.
   cd "$1" || exit 3
   background
+  tmp=$(mktemp) || exit 3
+  trap 'rm -f -- "$tmp"' EXIT
   find . -maxdepth 4 -type d \( -name node_modules -o -name build -o -name .gradle -o -name target \
-    -o -name .dart_tool -o -name Pods -o -name .next -o -name dist -o -name DerivedData \) -prune -print 2>/dev/null > /tmp/.buzz-worktrees-build.$$
-  if [ -s /tmp/.buzz-worktrees-build.$$ ]; then
-    git check-ignore --stdin < /tmp/.buzz-worktrees-build.$$ 2>/dev/null | tr '\n' '\0' | xargs -0 du -sk 2>/dev/null
+    -o -name .dart_tool -o -name Pods -o -name .next -o -name dist -o -name DerivedData \) -prune -print 2>/dev/null > "$tmp"
+  if [ -s "$tmp" ]; then
+    git check-ignore --stdin < "$tmp" 2>/dev/null | tr '\n' '\0' | xargs -0 du -sk 2>/dev/null
   fi
-  rm -f /tmp/.buzz-worktrees-build.$$
   ;;
 free)
   # Deletes only git-ignored folders inside the worktree, given as ./paths.
-  cd "$1" || exit 3
+  cd -P "$1" || exit 3
+  root=$PWD
   shift
   for p in "$@"; do
     case "$p" in ./*) ;; *) exit 2 ;; esac
-    case "$p" in *..*) exit 2 ;; esac
-    git check-ignore -q "$p" || exit 4
+    case "/${p#./}/" in *'/../'*|*'/./'*|*'//'*) exit 2 ;; esac
+    case "${p##*/}" in
+      node_modules|build|.gradle|target|.dart_tool|Pods|.next|dist|DerivedData) ;;
+      *) exit 2 ;;
+    esac
+    [ -d "$p" ] && [ ! -L "$p" ] || exit 4
+    parent=$(cd -P "${p%/*}" && pwd -P) || exit 4
+    rel=${p%/*}
+    if [ "$rel" = . ]; then rel=""; else rel="/${rel#./}"; fi
+    [ "$parent" = "$root$rel" ] || exit 4
+    git check-ignore -q -- "$p" || exit 4
+    tracked=$(git --literal-pathspecs ls-files -- "$p") || exit 4
+    [ -z "$tracked" ] || exit 4
   done
   rm -rf -- "$@"
   ;;
@@ -210,7 +223,7 @@ detail)
   echo '@@commits'
   git log -8 --format='%h%x09%ct%x09%an%x09%s' 2>/dev/null
   echo '@@changes'
-  git --no-optional-locks status --porcelain=v1 --untracked-files=normal 2>/dev/null | head -60
+  git -c core.fsmonitor=false --no-optional-locks status --porcelain=v1 --untracked-files=normal 2>/dev/null | head -60
   ;;
 sessions)
   # F <state file name> <its JSON on one line>: which agent session belongs to which chat.

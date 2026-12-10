@@ -1,0 +1,37 @@
+// How Buzz's agent state and transcripts map worktrees to chats. Run: node test/links.mjs
+import { parseSessions, parseLinks } from "../plugin.js";
+
+const pk = (c) => c.repeat(64);
+const chat = "00000000-0000-4000-8000-000000000001";
+const other = "00000000-0000-4000-8000-000000000002";
+const sessions = parseSessions([
+  `F\tbuzz.claude-code.sessions.v1%3A${pk("a")}\t${JSON.stringify({ [`${chat}/${pk("e")}`]: { id: "11111111-1111-1111-1111-111111111111", at: 1 } })}`,
+  `F\tlocal.claude-acp%2Fclaude-acp%2F${pk("b")}\t${JSON.stringify({ v: 1, conversations: { [`${other}/x`]: { sessionId: "22222222-2222-2222-2222-222222222222" } } })}`,
+  `F\tbuzz.codex.sessions.v20%3Ahttps%3A%2F%2Fexample.buzz.xyz%3A${pk("o")}%3A${pk("c")}\t${JSON.stringify({
+    [JSON.stringify([chat, "channel"])]: { threadId: "33333333-3333-3333-3333-333333333333" },
+    [JSON.stringify(["@community", "channel"])]: { threadId: "44444444-4444-4444-4444-444444444444" },
+  })}`,
+].join("\n"));
+
+let failed = 0;
+const check = (name, ok) => { console.log(ok ? "ok  " : "FAIL", name); if (!ok) failed++; };
+check("Claude session maps to its chat and agent", sessions.claude["11111111-1111-1111-1111-111111111111"]?.channel === chat && sessions.claude["11111111-1111-1111-1111-111111111111"]?.agent === pk("a"));
+check("Claude (ACP) session maps to its chat", sessions.claude["22222222-2222-2222-2222-222222222222"]?.channel === other);
+check("Codex thread keeps its community", sessions.codex["33333333-3333-3333-3333-333333333333"]?.origin === "https://example.buzz.xyz");
+check("community-wide Codex session is not a chat", !sessions.codex["44444444-4444-4444-4444-444444444444"]);
+
+const wt = "/Users/me/conductor/workspaces/app/cebu";
+const links = parseLinks([
+  `L\t/x/projects/-Users-me--buzz/11111111-1111-1111-1111-111111111111.jsonl\t${wt}\t40`,
+  `L\t/x/codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-33333333-3333-3333-3333-333333333333.jsonl\t${wt}\t1`,
+  `L\t/x/state/local.cursor-acp%2Fcursor-acp.transcript.v1%3A${pk("d")}%3A${other}%2F${pk("f")}\t${wt}\t9`,
+  `L\t/x/projects/-Users-me--buzz/unknown.jsonl\t${wt}\t99`,
+  "T\t1796000000\t/x/projects/-Users-me--buzz/11111111-1111-1111-1111-111111111111.jsonl",
+].join("\n"), sessions);
+const list = links[wt] || [];
+check("the chat that did the most work comes first", list[0]?.channel === chat && list[0]?.kind === "claude" && list[0]?.actions === 40);
+check("Cursor transcript names its chat", list.some((c) => c.kind === "cursor" && c.channel === other));
+check("a chat that only touched it once drops out", !list.some((c) => c.kind === "codex"));
+check("a transcript Buzz doesn't own is ignored", list.length === 2);
+check("last activity comes from the transcript time", list[0]?.at === 1796000000);
+process.exitCode = failed ? 1 : 0;

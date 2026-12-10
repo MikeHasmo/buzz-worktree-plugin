@@ -1,0 +1,54 @@
+// What makes a worktree safe to remove. Run: node test/rules.mjs
+import { derive } from "../plugin.js";
+const now = 2e9, old = now - 30 * 86400;
+const t = (name, wt, facts, want) => {
+  const d = derive({ path: "/x", name: "x", branch: "b", mtime: old, commitAt: old, known: true, ahead: 0, upstream: "origin/b", aheadUpstream: 0, ...wt }, facts, now, 14);
+  console.log(d.state === want ? "ok  " : "FAIL", name, "->", d.state);
+  if (d.state !== want) process.exitCode = 1;
+};
+t("merged, clean, pushed", { ahead: 3 }, { status: { n: 0 }, pr: { state: "MERGED" } }, "ready");
+t("merged, 2 unpushed", { ahead: 3, aheadUpstream: 2 }, { status: { n: 0 }, pr: { state: "MERGED" } }, "stale");
+t("merged, dirty", { ahead: 3 }, { status: { n: 4 }, pr: { state: "MERGED" } }, "dirty");
+t("no new commits, old", {}, { status: { n: 0 } }, "ready");
+t("no new commits, today", { mtime: now - 3600, commitAt: now - 3600 }, { status: { n: 0 } }, "idle");
+t("4 commits, no upstream", { ahead: 4, upstream: "" }, { status: { n: 0 } }, "stale");
+t("detached on remote", { branch: "", known: false }, { status: { n: 0, remoteless: 0 } }, "ready");
+t("detached, local commits", { branch: "", known: false }, { status: { n: 0, remoteless: 2 } }, "stale");
+t("status unknown", {}, {}, "idle");
+t("missing folder", { missing: true }, {}, "missing");
+t("locked", { locked: true }, { status: { n: 0 }, pr: { state: "MERGED" } }, "stale");
+t("open PR, checks failing", { ahead: 2, mtime: now - 3600, commitAt: now - 3600 }, { status: { n: 0 }, pr: { state: "OPEN", checks: "failing" } }, "attention");
+t("open PR, approved", { ahead: 2, mtime: now - 3600, commitAt: now - 3600 }, { status: { n: 0 }, pr: { state: "OPEN", review: "APPROVED", checks: "passing" } }, "open");
+t("open PR with local edits shows the edits", { ahead: 2 }, { status: { n: 2 }, pr: { state: "OPEN" } }, "dirty");
+t("agent working", {}, { status: { n: 0 }, pr: { state: "MERGED" }, work: { state: "working", at: now } }, "working");
+
+import { parsePrs, checkState, prSummary, parseScan, parseDiscover } from "../plugin.js";
+const prs = parsePrs([
+  JSON.stringify([{ number: 7, state: "OPEN", headRefName: "a", url: "https://github.com/o/r/pull/7", title: "Add thing", isDraft: false, reviewDecision: "APPROVED" },
+    { number: 3, state: "CLOSED", headRefName: "a", url: "https://github.com/o/r/pull/3" }, { number: 9, state: "MERGED", headRefName: "b", url: "u9" }]),
+  "K\thttps://github.com/o/r/pull/7\tSUCCESS,IN_PROGRESS,SUCCESS",
+].join("\n"));
+const c = (name, ok) => { console.log(ok ? "ok  " : "FAIL", name); if (!ok) process.exitCode = 1; };
+c("open PR wins over an older closed one", prs.a.number === 7 && prs.a.review === "APPROVED");
+c("checks attach to their PR", prs.a.checks === "running" && prs.b.checks === "");
+c("failing beats running", checkState("SUCCESS,FAILURE,IN_PROGRESS") === "failing" && checkState("SUCCESS,SKIPPED,NEUTRAL") === "passing" && checkState("") === "");
+c("PR summary reads well", prSummary(prs.a) === "Approved · checks running" && prSummary(prs.b) === "Merged");
+c("gh failure is not an empty list", parsePrs("") === null);
+
+const scanned = parseScan([
+  "F\t~/Development\t1",
+  "F\t~/Missing\t0",
+  "G\t/Users/me/Development/solo/.git\t/Users/me/Development/solo\torigin/main",
+  "R\t/Users/me/Development/app/.git\t/Users/me/Development/app\torigin/main",
+  "W\t/Users/me/Development/app/.git\t/Users/me/Development/app-wt/feat\tfeat\t\t\t/Users/me/Development/app/.git/worktrees/feat",
+].join("\n"));
+c("parseScan tracks root existence and repos without worktrees", scanned.roots["~/Development"] === true && scanned.roots["~/Missing"] === false && scanned.repos.length === 1 && scanned.allRepos.length === 2);
+
+const discovered = parseDiscover([
+  "D\t/Users/me/Projects\t0",
+  "D\t/Users/me/Projects\t0",
+  "D\t/Users/me/Development\t5",
+  "D\t/Users/me/Development\t3",
+  "D\t/Users/me/work\t1",
+].join("\n"));
+c("parseDiscover aggregates and ranks folders by worktree count", discovered.length === 3 && discovered[0].path === "/Users/me/Development" && discovered[0].repos === 2 && discovered[0].worktrees === 8 && discovered[2].path === "/Users/me/Projects" && discovered[2].repos === 2);

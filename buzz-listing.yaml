@@ -1,0 +1,37 @@
+tagline: "See every git worktree on your machine, its status, PRs, size, and Buzz agent."
+description: |
+  Manage all of your git worktrees right inside Buzz.
+
+  - See every worktree across your repositories with branch, status, PR checks, disk size, and linked Buzz chat
+  - Hand off external worktrees (Conductor, terminal, Cursor, etc.) to any Buzz channel and team of agents in one click
+  - Open worktrees in your favorite editor or terminal, inspect recent commits and changes, push branches, and safely free build artifacts or remove finished worktrees
+  - Pick folders natively or auto-detect git repositories on your machine; scanning and chat matching run locally
+category: developer-tools-and-integrations
+tags:
+  - code
+  - git
+  - worktrees
+  - productivity
+demo:
+  poster: assets/poster.png
+  screenshots:
+    - src: assets/screenshots/1-worktrees.png
+      caption: "Every worktree by repository, with its chat, status, PR and size"
+    - src: assets/screenshots/2-detail.png
+      caption: "Details, changes and recent commits; open it in your editor"
+    - src: assets/screenshots/3-hand-off.png
+      caption: "Hand a worktree from another tool to a Buzz channel and agents"
+    - src: assets/screenshots/4-clean-up.png
+      caption: "Clean up only the worktrees with nothing to lose"
+    - src: assets/screenshots/5-folders-and-settings.png
+      caption: "Choose folders or detect them automatically"
+    - src: assets/screenshots/6-dark.png
+      caption: "Light and dark themes"
+setup:
+  - title: "Add from GitHub"
+    detail: "Open Settings → Plugins → Manage plugins → Add → Git or GitHub repository and enter pyus13/buzz-worktree-plugin."
+  - title: "Choose your repository folders"
+    detail: "Open Worktrees and use Choose folder… or Auto-detect to scan your local git repositories."
+links:
+  docs: "https://github.com/pyus13/buzz-worktree-plugin#readme"
+  support: "https://github.com/pyus13/buzz-worktree-plugin/issues"
